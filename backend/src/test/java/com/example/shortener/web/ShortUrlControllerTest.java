@@ -1,0 +1,27 @@
+package com.example.shortener.web;
+
+import com.example.shortener.service.ShortUrlService;
+import org.junit.jupiter.api.Test;
+import org.springframework.test.web.servlet.MockMvc;
+
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.setup.MockMvcBuilders.standaloneSetup;
+
+class ShortUrlControllerTest {
+
+    private final ShortUrlService service = mock(ShortUrlService.class);
+    private final MockMvc mockMvc = standaloneSetup(new ShortUrlController(service))
+            .setControllerAdvice(new ApiExceptionHandler())
+            .build();
+
+    @Test
+    void doesNotTreatStaticIndexAsAShortCode() throws Exception {
+        mockMvc.perform(get("/index.html"))
+                .andExpect(status().isNotFound());
+
+        verifyNoInteractions(service);
+    }
+}

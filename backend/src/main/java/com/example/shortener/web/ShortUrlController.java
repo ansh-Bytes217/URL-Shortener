@@ -52,7 +52,7 @@ public class ShortUrlController {
         return ResponseEntity.noContent().build();
     }
 
-    @GetMapping("/{code}")
+    @GetMapping("/{code:[a-zA-Z0-9_-]+}")
     public ResponseEntity<Void> redirect(@PathVariable String code) {
         ShortUrl shortUrl = service.findByCode(code);
         if (shortUrl.getExpiresAt() != null && !shortUrl.getExpiresAt().isAfter(java.time.Instant.now())) {
