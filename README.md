@@ -70,3 +70,14 @@ Build the frontend:
 cd frontend
 npm run build
 ```
+
+## Deploy to Render
+
+The root `render.yaml` defines a single Docker web service (React frontend and Spring Boot API on the same origin) and a private PostgreSQL database. The Blueprint uses Render's free plans for a demo deployment. Free web services sleep after 15 minutes without traffic, and free PostgreSQL databases expire after 30 days; do not use this configuration for production data.
+
+1. Push this repository to GitHub.
+2. In Render, choose **New → Blueprint**, connect `ansh-Bytes217/URL-Shortener`, and select the `main` branch.
+3. Review the Blueprint and create the resources.
+4. Open the deployed `linkpulse` service URL. The deployed short links use this same URL.
+
+For production, switch both service plans to paid tiers and use a PostgreSQL plan that does not expire before storing important links.
