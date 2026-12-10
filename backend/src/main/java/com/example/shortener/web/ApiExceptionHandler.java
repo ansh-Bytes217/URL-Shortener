@@ -1,12 +1,15 @@
 package com.example.shortener.web;
 
 import com.example.shortener.service.InvalidUrlException;
+import com.example.shortener.service.RateLimitExceededException;
+import com.example.shortener.service.RateLimitUnavailableException;
 import com.example.shortener.service.ShortUrlNotFoundException;
 import com.example.shortener.service.AliasAlreadyExistsException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -64,6 +67,20 @@ public class ApiExceptionHandler {
                 ? exception.getMessage()
                 : "That alias is already in use";
         return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("message", message));
+    }
+
+    @ExceptionHandler(RateLimitExceededException.class)
+    public ResponseEntity<Map<String, String>> handleRateLimit(RateLimitExceededException exception) {
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .header(HttpHeaders.RETRY_AFTER, Long.toString(exception.getRetryAfterSeconds()))
+                .body(Map.of("message", exception.getMessage()));
+    }
+
+    @ExceptionHandler(RateLimitUnavailableException.class)
+    public ResponseEntity<Map<String, String>> handleRateLimitUnavailable(RateLimitUnavailableException exception) {
+        logger.error("Rate limiter unavailable", exception);
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .body(Map.of("message", "Link creation is temporarily unavailable"));
     }
 
     @ExceptionHandler(Exception.class)

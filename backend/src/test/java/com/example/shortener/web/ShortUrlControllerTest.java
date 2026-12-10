@@ -1,5 +1,6 @@
 package com.example.shortener.web;
 
+import com.example.shortener.analytics.ClickEventPublisher;
 import com.example.shortener.service.ShortUrlService;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -17,7 +18,8 @@ import static org.springframework.test.web.servlet.setup.MockMvcBuilders.standal
 class ShortUrlControllerTest {
 
     private final ShortUrlService service = mock(ShortUrlService.class);
-    private final MockMvc mockMvc = standaloneSetup(new ShortUrlController(service))
+    private final ClickEventPublisher clickEventPublisher = mock(ClickEventPublisher.class);
+    private final MockMvc mockMvc = standaloneSetup(new ShortUrlController(service, clickEventPublisher))
             .setControllerAdvice(new ApiExceptionHandler())
             .build();
 
