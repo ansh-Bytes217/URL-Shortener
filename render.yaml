@@ -6,7 +6,7 @@ services:
     plan: free
     dockerfilePath: ./Dockerfile
     dockerContext: .
-    healthCheckPath: /api/links
+    healthCheckPath: /actuator/health/readiness
     envVars:
       - key: DATABASE_URL
         fromDatabase:

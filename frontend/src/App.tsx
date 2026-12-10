@@ -10,6 +10,20 @@ type ShortLink = {
   pending?: boolean;
 };
 
+type LinkPage = {
+  content: ShortLink[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+};
+
+type ClickAnalytics = {
+  enabled: boolean;
+  totalClicks: number;
+  dailyClicks: { date: string; clicks: number }[];
+};
+
 type AliasState = "idle" | "checking" | "available" | "taken" | "invalid";
 type Filter = "all" | "active" | "expired";
 type Page = "landing" | "workspace";
@@ -49,6 +63,9 @@ function destinationHost(url: string) {
 export default function App() {
   const [page, setPage] = useState<Page>("landing");
   const [links, setLinks] = useState<ShortLink[]>([]);
+  const [currentPage, setCurrentPage] = useState(0);
+  const [totalPages, setTotalPages] = useState(0);
+  const [totalElements, setTotalElements] = useState(0);
   const [url, setUrl] = useState("");
   const [alias, setAlias] = useState("");
   const [expiresAt, setExpiresAt] = useState("");
@@ -60,6 +77,9 @@ export default function App() {
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
   const [expandedCode, setExpandedCode] = useState<string | null>(null);
+  const [clickAnalytics, setClickAnalytics] = useState<ClickAnalytics | null>(null);
+  const [analyticsLoading, setAnalyticsLoading] = useState(false);
+  const [analyticsError, setAnalyticsError] = useState("");
   const [qrLink, setQrLink] = useState<ShortLink | null>(null);
   const [qrDataUrl, setQrDataUrl] = useState("");
   const [error, setError] = useState("");
@@ -71,19 +91,25 @@ export default function App() {
 
   useEffect(() => {
     const controller = new AbortController();
-    fetch(`${API_URL}/api/links`, { signal: controller.signal })
+    setIsLoading(true);
+    fetch(`${API_URL}/api/links?page=${currentPage}&size=50`, { signal: controller.signal })
       .then(async (response) => {
         if (!response.ok) throw new Error("Could not load your links.");
-        setLinks((await response.json()) as ShortLink[]);
+        const result = (await response.json()) as LinkPage;
+        setLinks(result.content);
+        setTotalPages(result.totalPages);
+        setTotalElements(result.totalElements);
       })
       .catch((loadError: unknown) => {
         if (loadError instanceof Error && loadError.name !== "AbortError") {
           setError(`${loadError.message} Make sure the API and PostgreSQL are running.`);
         }
       })
-      .finally(() => setIsLoading(false));
+      .finally(() => {
+        if (!controller.signal.aborted) setIsLoading(false);
+      });
     return () => controller.abort();
-  }, []);
+  }, [currentPage]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -103,6 +129,33 @@ export default function App() {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
+
+  useEffect(() => {
+    if (!expandedCode) {
+      setClickAnalytics(null);
+      return;
+    }
+
+    const controller = new AbortController();
+    setAnalyticsLoading(true);
+    setAnalyticsError("");
+    setClickAnalytics(null);
+    fetch(`${API_URL}/api/links/${encodeURIComponent(expandedCode)}/analytics`, { signal: controller.signal })
+      .then(async (response) => {
+        if (!response.ok) throw new Error("Could not load click analytics.");
+        setClickAnalytics((await response.json()) as ClickAnalytics);
+      })
+      .catch((analyticsError: unknown) => {
+        if (analyticsError instanceof Error && analyticsError.name !== "AbortError") {
+          setAnalyticsError(analyticsError.message);
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setAnalyticsLoading(false);
+      });
+
+    return () => controller.abort();
+  }, [expandedCode]);
 
   useEffect(() => {
     const normalized = alias.trim();
@@ -199,6 +252,7 @@ export default function App() {
     if (utmCampaign) destination.searchParams.set("utm_campaign", utmCampaign);
 
     setIsSubmitting(true);
+    setCurrentPage(0);
     const optimisticCode = `pending-${Date.now()}`;
     const optimisticLink: ShortLink = {
       code: optimisticCode,
@@ -226,6 +280,8 @@ export default function App() {
       }
       const created = body as ShortLink;
       setLinks((current) => current.map((link) => link.code === optimisticCode ? created : link));
+      setTotalElements((current) => current + 1);
+      setTotalPages(Math.ceil((totalElements + 1) / 50));
       setUrl("");
       setAlias("");
       setExpiresAt("");
@@ -255,12 +311,18 @@ export default function App() {
   async function deleteLink(link: ShortLink) {
     if (!window.confirm(`Delete ${link.shortUrl}? This cannot be undone.`)) return;
     setLinks((current) => current.filter((item) => item.code !== link.code));
+    setTotalElements((current) => Math.max(0, current - 1));
+    setTotalPages(Math.ceil(Math.max(0, totalElements - 1) / 50));
     try {
       const response = await fetch(`${API_URL}/api/links/${encodeURIComponent(link.code)}`, { method: "DELETE" });
       if (!response.ok) throw new Error("Could not delete this link.");
       setExpandedCode(null);
     } catch (deleteError) {
       setLinks((current) => [...current, link].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)));
+      setTotalElements((current) => current + 1);
+      if (links.length === 1 && currentPage > 0) {
+        setCurrentPage((current) => Math.max(0, current - 1));
+      }
       setError(deleteError instanceof Error ? deleteError.message : "Could not delete this link.");
     }
   }
@@ -391,8 +453,8 @@ export default function App() {
         <section className="feed-section" aria-labelledby="links-heading">
           <div className="feed-heading">
             <div>
-              <h2 id="links-heading">Your links <span className="count-badge">{links.length}</span></h2>
-              <p>Manage and share your shortened URLs.</p>
+              <h2 id="links-heading">Your links <span className="count-badge">{totalElements}</span></h2>
+              <p>Manage and share your shortened URLs. Search and filters apply to this page.</p>
             </div>
             <div className="feed-controls">
               <label className="filter-control"><FilterIcon /><select aria-label="Filter links" value={filter} onChange={(event) => setFilter(event.target.value as Filter)}>
@@ -445,14 +507,36 @@ export default function App() {
                   {expandedCode === link.code && (
                     <div className="analytics-drawer">
                       <div className="analytics-empty-icon"><ChartIcon /></div>
-                      <div><strong>Click analytics are not enabled yet</strong><p>Redirects work now. Click tracking and referrer reports are planned for a later milestone.</p></div>
+                      {analyticsError ? (
+                        <div><strong>Analytics unavailable</strong><p>{analyticsError}</p></div>
+                      ) : analyticsLoading || !clickAnalytics ? (
+                        <div><strong>Loading click analytics…</strong><p>Click events are processed asynchronously.</p></div>
+                      ) : !clickAnalytics.enabled ? (
+                        <div><strong>Click analytics are disabled</strong><p>Enable Kafka click-event processing in this environment to collect statistics.</p></div>
+                      ) : (
+                        <div>
+                          <strong>{clickAnalytics.totalClicks.toLocaleString()} total clicks</strong>
+                          <p>
+                            {clickAnalytics.dailyClicks.length
+                              ? clickAnalytics.dailyClicks.slice(0, 7).map((day) => `${day.date}: ${day.clicks}`).join(" · ")
+                              : "No recorded clicks yet."}
+                          </p>
+                        </div>
+                      )}
                     </div>
                   )}
                 </article>
               ))}
             </div>
           )}
-          <div className="feed-footer"><span>Showing {filteredLinks.length} of {links.length} links</span><span>Newest first</span></div>
+          <div className="feed-footer">
+            <span>Showing {links.length ? currentPage * 50 + 1 : 0}–{currentPage * 50 + links.length} of {totalElements}</span>
+            <div className="feed-pagination">
+              <button className="text-button" disabled={currentPage === 0 || isLoading} onClick={() => setCurrentPage((value) => Math.max(0, value - 1))}>Previous</button>
+              <span>{totalPages === 0 ? 0 : currentPage + 1} / {totalPages}</span>
+              <button className="text-button" disabled={currentPage + 1 >= totalPages || isLoading} onClick={() => setCurrentPage((value) => value + 1)}>Next</button>
+            </div>
+          </div>
         </section>
       </main>
       )}
