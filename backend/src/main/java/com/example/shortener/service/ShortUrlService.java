@@ -78,8 +78,14 @@ public class ShortUrlService {
             return new RedirectLookup(cachedUrl.get(), true);
         }
 
-        RedirectProjection target = repository.findActiveByCode(code, Instant.now())
-                .orElseThrow(() -> new ShortUrlNotFoundException(code));
+        long queryStarted = System.nanoTime();
+        RedirectProjection target;
+        try {
+            target = repository.findActiveByCode(code, Instant.now())
+                    .orElseThrow(() -> new ShortUrlNotFoundException(code));
+        } finally {
+            metrics.databaseQuery("redirect", System.nanoTime() - queryStarted);
+        }
         redirectCache.put(code, target.originalUrl(), target.expiresAt());
         metrics.redirect(false);
         return new RedirectLookup(target.originalUrl(), false);
@@ -94,7 +100,12 @@ public class ShortUrlService {
         }
         Sort sort = Sort.by(Sort.Direction.DESC, "createdAt")
                 .and(Sort.by(Sort.Direction.DESC, "id"));
-        return repository.findAll(PageRequest.of(page, size, sort));
+        long queryStarted = System.nanoTime();
+        try {
+            return repository.findAll(PageRequest.of(page, size, sort));
+        } finally {
+            metrics.databaseQuery("list", System.nanoTime() - queryStarted);
+        }
     }
 
     @Transactional(readOnly = true)

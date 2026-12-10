@@ -78,6 +78,7 @@ export default function App() {
   const [expandedCode, setExpandedCode] = useState<string | null>(null);
   const [clickAnalytics, setClickAnalytics] = useState<ClickAnalytics | null>(null);
   const [analyticsLoading, setAnalyticsLoading] = useState(false);
+  const [analyticsError, setAnalyticsError] = useState("");
   const [qrLink, setQrLink] = useState<ShortLink | null>(null);
   const [qrDataUrl, setQrDataUrl] = useState("");
   const [error, setError] = useState("");
@@ -134,6 +135,8 @@ export default function App() {
 
     const controller = new AbortController();
     setAnalyticsLoading(true);
+    setAnalyticsError("");
+    setClickAnalytics(null);
     fetch(`${API_URL}/api/links/${encodeURIComponent(expandedCode)}/analytics`, { signal: controller.signal })
       .then(async (response) => {
         if (!response.ok) throw new Error("Could not load click analytics.");
@@ -141,7 +144,7 @@ export default function App() {
       })
       .catch((analyticsError: unknown) => {
         if (analyticsError instanceof Error && analyticsError.name !== "AbortError") {
-          setError(analyticsError.message);
+          setAnalyticsError(analyticsError.message);
         }
       })
       .finally(() => setAnalyticsLoading(false));
@@ -310,6 +313,9 @@ export default function App() {
     } catch (deleteError) {
       setLinks((current) => [...current, link].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)));
       setTotalElements((current) => current + 1);
+      if (links.length === 1 && currentPage > 0) {
+        setCurrentPage((current) => Math.max(0, current - 1));
+      }
       setError(deleteError instanceof Error ? deleteError.message : "Could not delete this link.");
     }
   }
@@ -494,7 +500,9 @@ export default function App() {
                   {expandedCode === link.code && (
                     <div className="analytics-drawer">
                       <div className="analytics-empty-icon"><ChartIcon /></div>
-                      {analyticsLoading || !clickAnalytics ? (
+                      {analyticsError ? (
+                        <div><strong>Analytics unavailable</strong><p>{analyticsError}</p></div>
+                      ) : analyticsLoading || !clickAnalytics ? (
                         <div><strong>Loading click analytics…</strong><p>Click events are processed asynchronously.</p></div>
                       ) : (
                         <div>

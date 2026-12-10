@@ -1,6 +1,7 @@
 package com.example.shortener.service;
 
 import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -18,5 +19,12 @@ public class ShortenerMetrics {
 
     public void redirect(boolean cacheHit) {
         registry.counter("linkpulse.redirects", "cache", cacheHit ? "hit" : "miss").increment();
+    }
+
+    public void databaseQuery(String query, long durationNanos) {
+        Timer.builder("linkpulse.database.query")
+                .tag("query", query)
+                .register(registry)
+                .record(durationNanos, java.util.concurrent.TimeUnit.NANOSECONDS);
     }
 }
