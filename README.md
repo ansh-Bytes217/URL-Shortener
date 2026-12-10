@@ -8,7 +8,7 @@ The workspace includes URL search and status filters, custom slugs with availabi
 
 ## Requirements
 
-- Java 21+
+- Java 25+
 - Maven 3.9+
 - Node.js 20+
 - Docker Desktop (for PostgreSQL)

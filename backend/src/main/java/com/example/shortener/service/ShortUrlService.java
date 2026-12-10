@@ -1,9 +1,11 @@
 package com.example.shortener.service;
 
 import com.example.shortener.domain.ShortUrl;
+import com.example.shortener.repository.RedirectProjection;
 import com.example.shortener.repository.ShortUrlRepository;
 import jakarta.persistence.EntityManager;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -12,8 +14,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.net.URI;
 import java.time.Instant;
-import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 
 @Service
 public class ShortUrlService {
@@ -23,18 +25,30 @@ public class ShortUrlService {
     private final JdbcTemplate jdbcTemplate;
     private final Base62Encoder encoder;
     private final String baseUrl;
+    private final int defaultPageSize;
+    private final int maxPageSize;
+    private final RedirectCache redirectCache;
+    private final ShortenerMetrics metrics;
 
     public ShortUrlService(
             ShortUrlRepository repository,
             EntityManager entityManager,
             JdbcTemplate jdbcTemplate,
             Base62Encoder encoder,
-            @Value("${app.base-url}") String baseUrl) {
+            @Value("${app.base-url}") String baseUrl,
+            @Value("${app.links.page-size:50}") int defaultPageSize,
+            @Value("${app.links.max-page-size:100}") int maxPageSize,
+            RedirectCache redirectCache,
+            ShortenerMetrics metrics) {
         this.repository = repository;
         this.entityManager = entityManager;
         this.jdbcTemplate = jdbcTemplate;
         this.encoder = encoder;
         this.baseUrl = baseUrl.replaceAll("/+$", "");
+        this.defaultPageSize = defaultPageSize;
+        this.maxPageSize = maxPageSize;
+        this.redirectCache = redirectCache;
+        this.metrics = metrics;
     }
 
     @Transactional
@@ -52,19 +66,35 @@ public class ShortUrlService {
         String code = alias == null ? encoder.encode(id) : alias;
         ShortUrl shortUrl = new ShortUrl(id, code, url, expiresAt);
         entityManager.persist(shortUrl);
+        metrics.linkCreated();
         return shortUrl;
     }
 
     @Transactional(readOnly = true)
-    public ShortUrl findByCode(String code) {
-        return repository.findActiveByCode(code, Instant.now())
+    public RedirectLookup findByCode(String code) {
+        Optional<String> cachedUrl = redirectCache.get(code);
+        if (cachedUrl.isPresent()) {
+            metrics.redirect(true);
+            return new RedirectLookup(cachedUrl.get(), true);
+        }
+
+        RedirectProjection target = repository.findActiveByCode(code, Instant.now())
                 .orElseThrow(() -> new ShortUrlNotFoundException(code));
+        redirectCache.put(code, target.originalUrl(), target.expiresAt());
+        metrics.redirect(false);
+        return new RedirectLookup(target.originalUrl(), false);
     }
 
     @Transactional(readOnly = true)
-    public List<ShortUrl> list() {
-        return repository.findAllByOrderByCreatedAtDesc(
-                PageRequest.of(0, 100, Sort.by(Sort.Direction.DESC, "createdAt")));
+    public Page<ShortUrl> list(Integer requestedPage, Integer requestedSize) {
+        int page = requestedPage == null ? 0 : requestedPage;
+        int size = requestedSize == null ? defaultPageSize : requestedSize;
+        if (page < 0 || size < 1 || size > maxPageSize) {
+            throw new InvalidUrlException("Page must be non-negative and size must be between 1 and " + maxPageSize);
+        }
+        Sort sort = Sort.by(Sort.Direction.DESC, "createdAt")
+                .and(Sort.by(Sort.Direction.DESC, "id"));
+        return repository.findAll(PageRequest.of(page, size, sort));
     }
 
     @Transactional(readOnly = true)
@@ -82,6 +112,7 @@ public class ShortUrlService {
             throw new ShortUrlNotFoundException(code);
         }
         repository.deleteByCode(code);
+        redirectCache.evict(code);
     }
 
     public String shortUrl(String code) {

@@ -1,6 +1,7 @@
 package com.example.shortener.service;
 
 import com.example.shortener.domain.ShortUrl;
+import com.example.shortener.repository.RedirectProjection;
 import com.example.shortener.repository.ShortUrlRepository;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
@@ -26,8 +27,11 @@ class ShortUrlServiceTest {
     private final ShortUrlRepository repository = mock(ShortUrlRepository.class);
     private final EntityManager entityManager = mock(EntityManager.class);
     private final JdbcTemplate jdbcTemplate = mock(JdbcTemplate.class);
+    private final RedirectCache redirectCache = mock(RedirectCache.class);
+    private final ShortenerMetrics metrics = mock(ShortenerMetrics.class);
     private final ShortUrlService service = new ShortUrlService(
-            repository, entityManager, jdbcTemplate, new Base62Encoder(), "https://short.example");
+            repository, entityManager, jdbcTemplate, new Base62Encoder(), "https://short.example",
+            50, 100, redirectCache, metrics);
 
     @Test
     void normalizesAliasesIndependentlyOfDefaultLocale() {
@@ -53,10 +57,10 @@ class ShortUrlServiceTest {
 
     @Test
     void findsOnlyLinksActiveAtLookupTime() {
-        ShortUrl expected = new ShortUrl(1L, "abc", "https://example.com", null);
+        RedirectProjection expected = new RedirectProjection("abc", "https://example.com", null);
         when(repository.findActiveByCode(eq("abc"), any(Instant.class))).thenReturn(Optional.of(expected));
 
-        assertSame(expected, service.findByCode("abc"));
+        assertEquals("https://example.com", service.findByCode("abc").originalUrl());
 
         verify(repository).findActiveByCode(eq("abc"), any(Instant.class));
     }

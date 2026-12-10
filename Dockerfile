@@ -7,7 +7,7 @@ ARG VITE_API_URL=
 ENV VITE_API_URL=${VITE_API_URL}
 RUN npm run build
 
-FROM maven:3.9.9-eclipse-temurin-21-alpine AS backend-build
+FROM maven:3.9.9-eclipse-temurin-25-alpine AS backend-build
 WORKDIR /workspace/backend
 COPY backend/pom.xml ./
 RUN mvn -B dependency:go-offline
@@ -15,7 +15,7 @@ COPY backend/src ./src
 COPY --from=frontend-build /workspace/frontend/dist ./src/main/resources/static
 RUN mvn -B -DskipTests package
 
-FROM eclipse-temurin:21-jre-alpine
+FROM eclipse-temurin:25-jre-alpine
 WORKDIR /app
 RUN apk add --no-cache python3 \
     && addgroup -S app \

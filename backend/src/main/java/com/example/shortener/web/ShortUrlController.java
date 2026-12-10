@@ -1,6 +1,7 @@
 package com.example.shortener.web;
 
 import com.example.shortener.domain.ShortUrl;
+import com.example.shortener.service.RedirectLookup;
 import com.example.shortener.service.ShortUrlService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpHeaders;
@@ -34,8 +35,13 @@ public class ShortUrlController {
     }
 
     @GetMapping("/api/links")
-    public List<CreateShortUrlResponse> list() {
-        return service.list().stream().map(this::toResponse).toList();
+    public LinkPageResponse list(
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer size) {
+        var result = service.list(page, size);
+        List<CreateShortUrlResponse> content = result.getContent().stream().map(this::toResponse).toList();
+        return new LinkPageResponse(content, result.getNumber(), result.getSize(),
+                result.getTotalElements(), result.getTotalPages());
     }
 
     @GetMapping("/api/links/availability")
@@ -53,9 +59,10 @@ public class ShortUrlController {
 
     @GetMapping("/{code:[a-zA-Z0-9_-]+}")
     public ResponseEntity<Void> redirect(@PathVariable String code) {
-        ShortUrl shortUrl = service.findByCode(code);
+        RedirectLookup lookup = service.findByCode(code);
         return ResponseEntity.status(HttpStatus.FOUND)
-                .header(HttpHeaders.LOCATION, URI.create(shortUrl.getOriginalUrl()).toASCIIString())
+                .header(HttpHeaders.LOCATION, URI.create(lookup.originalUrl()).toASCIIString())
+                .header("X-Redirect-Cache", lookup.cacheHit() ? "HIT" : "MISS")
                 .build();
     }
 
