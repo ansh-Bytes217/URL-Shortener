@@ -13,6 +13,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.net.URI;
+import java.sql.SQLException;
 import java.time.Instant;
 import java.util.Locale;
 import java.util.Optional;
@@ -65,7 +66,15 @@ public class ShortUrlService {
         Long id = jdbcTemplate.queryForObject("SELECT nextval('short_urls_id_seq')", Long.class);
         String code = alias == null ? encoder.encode(id) : alias;
         ShortUrl shortUrl = new ShortUrl(id, code, url, expiresAt);
-        entityManager.persist(shortUrl);
+        try {
+            entityManager.persist(shortUrl);
+            entityManager.flush();
+        } catch (RuntimeException exception) {
+            if (alias != null && isUniqueConstraintViolation(exception)) {
+                throw new AliasAlreadyExistsException(alias);
+            }
+            throw exception;
+        }
         metrics.linkCreated();
         return shortUrl;
     }
@@ -145,6 +154,15 @@ public class ShortUrlService {
         if (expiresAt != null && !expiresAt.isAfter(Instant.now())) {
             throw new InvalidUrlException("Expiration must be in the future");
         }
+    }
+
+    private boolean isUniqueConstraintViolation(Throwable exception) {
+        for (Throwable cause = exception; cause != null; cause = cause.getCause()) {
+            if (cause instanceof SQLException sqlException && "23505".equals(sqlException.getSQLState())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void validateUrl(String url) {

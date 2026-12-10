@@ -4,16 +4,18 @@ import com.example.shortener.domain.ShortUrl;
 import com.example.shortener.repository.RedirectProjection;
 import com.example.shortener.repository.ShortUrlRepository;
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceException;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.time.Instant;
+import java.sql.SQLException;
 import java.util.Locale;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -70,5 +72,55 @@ class ShortUrlServiceTest {
         when(repository.findActiveByCode(eq("old"), any(Instant.class))).thenReturn(Optional.empty());
 
         assertThrows(ShortUrlNotFoundException.class, () -> service.findByCode("old"));
+    }
+
+    @Test
+    void servesRedirectFromCacheWithoutQueryingDatabase() {
+        when(redirectCache.get("cached")).thenReturn(Optional.of("https://example.com"));
+
+        RedirectLookup lookup = service.findByCode("cached");
+
+        assertEquals("https://example.com", lookup.originalUrl());
+        assertTrue(lookup.cacheHit());
+        verifyNoInteractions(repository);
+    }
+
+    @Test
+    void evictsRedirectCacheAfterDeletingLink() {
+        when(repository.existsByCode("abc")).thenReturn(true);
+
+        service.delete("abc");
+
+        verify(repository).deleteByCode("abc");
+        verify(redirectCache).evict("abc");
+    }
+
+    @Test
+    void rejectsPageSizesAboveConfiguredMaximum() {
+        assertThrows(InvalidUrlException.class, () -> service.list(0, 101));
+
+        verifyNoInteractions(repository);
+    }
+
+    @Test
+    void translatesConcurrentUniqueAliasInsertionsToConflict() {
+        when(jdbcTemplate.queryForObject(anyString(), eq(Long.class))).thenReturn(62L);
+        org.mockito.Mockito.doThrow(new PersistenceException(
+                        new SQLException("duplicate key", "23505")))
+                .when(entityManager).flush();
+
+        assertThrows(AliasAlreadyExistsException.class,
+                () -> service.create("https://example.com", "taken-alias", null));
+    }
+
+    @Test
+    void doesNotMisreportOtherDatabaseConstraintFailuresAsAliasConflicts() {
+        when(jdbcTemplate.queryForObject(anyString(), eq(Long.class))).thenReturn(62L);
+        org.mockito.Mockito.doThrow(new PersistenceException(
+                        new SQLException("foreign key violation", "23503")))
+                .when(entityManager).flush();
+
+        assertThrows(PersistenceException.class,
+                () -> service.create("https://example.com", "some-alias", null));
     }
 }

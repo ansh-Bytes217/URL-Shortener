@@ -1,9 +1,9 @@
 package com.example.shortener.web;
 
 import com.example.shortener.analytics.ClickEventPublisher;
+import com.example.shortener.service.AliasAlreadyExistsException;
 import com.example.shortener.service.ShortUrlService;
 import org.junit.jupiter.api.Test;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -40,9 +40,9 @@ class ShortUrlControllerTest {
     }
 
     @Test
-    void mapsDatabaseUniquenessFailuresToConflict() throws Exception {
+    void mapsAliasCollisionToConflict() throws Exception {
         when(service.create("https://example.com", "taken", null))
-                .thenThrow(new DataIntegrityViolationException("unique constraint violation"));
+                .thenThrow(new AliasAlreadyExistsException("taken"));
 
         mockMvc.perform(post("/api/links")
                         .contentType(MediaType.APPLICATION_JSON)

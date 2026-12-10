@@ -1,6 +1,7 @@
 package com.example.shortener.config;
 
 import com.example.shortener.service.RedirectCache;
+import com.example.shortener.service.RedirectCacheUnavailableException;
 import io.micrometer.core.instrument.MeterRegistry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -69,6 +70,7 @@ public class RedisRedirectCache implements RedirectCache {
             redis.delete(key(code));
         } catch (DataAccessException exception) {
             recordCacheError(exception);
+            throw new RedirectCacheUnavailableException(exception);
         }
     }
 

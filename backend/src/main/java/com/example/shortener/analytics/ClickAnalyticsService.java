@@ -2,6 +2,7 @@ package com.example.shortener.analytics;
 
 import com.example.shortener.repository.ShortUrlRepository;
 import com.example.shortener.service.ShortUrlNotFoundException;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -13,10 +14,15 @@ public class ClickAnalyticsService {
 
     private final ShortUrlRepository shortUrlRepository;
     private final JdbcTemplate jdbcTemplate;
+    private final boolean enabled;
 
-    public ClickAnalyticsService(ShortUrlRepository shortUrlRepository, JdbcTemplate jdbcTemplate) {
+    public ClickAnalyticsService(
+            ShortUrlRepository shortUrlRepository,
+            JdbcTemplate jdbcTemplate,
+            @Value("${app.analytics.kafka-enabled:false}") boolean enabled) {
         this.shortUrlRepository = shortUrlRepository;
         this.jdbcTemplate = jdbcTemplate;
+        this.enabled = enabled;
     }
 
     @Transactional(readOnly = true)
@@ -37,6 +43,6 @@ public class ClickAnalyticsService {
                 (result, rowNumber) -> new ClickAnalytics.DailyClicks(
                         result.getDate("click_date").toLocalDate(), result.getLong("clicks")),
                 code);
-        return new ClickAnalytics(totalClicks, dailyClicks);
+        return new ClickAnalytics(enabled, totalClicks, dailyClicks);
     }
 }

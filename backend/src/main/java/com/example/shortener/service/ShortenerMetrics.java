@@ -24,6 +24,7 @@ public class ShortenerMetrics {
     public void databaseQuery(String query, long durationNanos) {
         Timer.builder("linkpulse.database.query")
                 .tag("query", query)
+                .publishPercentileHistogram()
                 .register(registry)
                 .record(durationNanos, java.util.concurrent.TimeUnit.NANOSECONDS);
     }

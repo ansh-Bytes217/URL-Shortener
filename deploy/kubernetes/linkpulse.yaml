@@ -95,7 +95,7 @@ metadata:
   name: linkpulse
   namespace: linkpulse
 spec:
-  type: LoadBalancer
+  type: ClusterIP
   selector:
     app: linkpulse
   ports:

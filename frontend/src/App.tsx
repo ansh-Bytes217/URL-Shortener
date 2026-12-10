@@ -19,6 +19,7 @@ type LinkPage = {
 };
 
 type ClickAnalytics = {
+  enabled: boolean;
   totalClicks: number;
   dailyClicks: { date: string; clicks: number }[];
 };
@@ -104,7 +105,9 @@ export default function App() {
           setError(`${loadError.message} Make sure the API and PostgreSQL are running.`);
         }
       })
-      .finally(() => setIsLoading(false));
+      .finally(() => {
+        if (!controller.signal.aborted) setIsLoading(false);
+      });
     return () => controller.abort();
   }, [currentPage]);
 
@@ -147,7 +150,9 @@ export default function App() {
           setAnalyticsError(analyticsError.message);
         }
       })
-      .finally(() => setAnalyticsLoading(false));
+      .finally(() => {
+        if (!controller.signal.aborted) setAnalyticsLoading(false);
+      });
 
     return () => controller.abort();
   }, [expandedCode]);
@@ -276,6 +281,7 @@ export default function App() {
       const created = body as ShortLink;
       setLinks((current) => current.map((link) => link.code === optimisticCode ? created : link));
       setTotalElements((current) => current + 1);
+      setTotalPages(Math.ceil((totalElements + 1) / 50));
       setUrl("");
       setAlias("");
       setExpiresAt("");
@@ -306,6 +312,7 @@ export default function App() {
     if (!window.confirm(`Delete ${link.shortUrl}? This cannot be undone.`)) return;
     setLinks((current) => current.filter((item) => item.code !== link.code));
     setTotalElements((current) => Math.max(0, current - 1));
+    setTotalPages(Math.ceil(Math.max(0, totalElements - 1) / 50));
     try {
       const response = await fetch(`${API_URL}/api/links/${encodeURIComponent(link.code)}`, { method: "DELETE" });
       if (!response.ok) throw new Error("Could not delete this link.");
@@ -447,7 +454,7 @@ export default function App() {
           <div className="feed-heading">
             <div>
               <h2 id="links-heading">Your links <span className="count-badge">{totalElements}</span></h2>
-              <p>Manage and share your shortened URLs.</p>
+              <p>Manage and share your shortened URLs. Search and filters apply to this page.</p>
             </div>
             <div className="feed-controls">
               <label className="filter-control"><FilterIcon /><select aria-label="Filter links" value={filter} onChange={(event) => setFilter(event.target.value as Filter)}>
@@ -504,6 +511,8 @@ export default function App() {
                         <div><strong>Analytics unavailable</strong><p>{analyticsError}</p></div>
                       ) : analyticsLoading || !clickAnalytics ? (
                         <div><strong>Loading click analytics…</strong><p>Click events are processed asynchronously.</p></div>
+                      ) : !clickAnalytics.enabled ? (
+                        <div><strong>Click analytics are disabled</strong><p>Enable Kafka click-event processing in this environment to collect statistics.</p></div>
                       ) : (
                         <div>
                           <strong>{clickAnalytics.totalClicks.toLocaleString()} total clicks</strong>

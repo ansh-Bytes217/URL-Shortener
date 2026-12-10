@@ -66,7 +66,20 @@ class ShortUrlApiIntegrationTest {
 
         mockMvc.perform(get("/{code}", code))
                 .andExpect(status().isFound())
+                .andExpect(header().string("X-Redirect-Cache", "MISS"))
                 .andExpect(header().string("Location", "https://example.com/articles/123"));
+    }
+
+    @Test
+    void returnsLinksAsABoundedPage() throws Exception {
+        mockMvc.perform(get("/api/links").param("page", "0").param("size", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content").isArray())
+                .andExpect(jsonPath("$.page").value(0))
+                .andExpect(jsonPath("$.size").value(1));
+
+        mockMvc.perform(get("/api/links").param("page", "0").param("size", "101"))
+                .andExpect(status().isBadRequest());
     }
 
     @Test
