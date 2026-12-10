@@ -12,7 +12,6 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.net.URI;
@@ -55,9 +54,6 @@ public class ShortUrlController {
     @GetMapping("/{code:[a-zA-Z0-9_-]+}")
     public ResponseEntity<Void> redirect(@PathVariable String code) {
         ShortUrl shortUrl = service.findByCode(code);
-        if (shortUrl.getExpiresAt() != null && !shortUrl.getExpiresAt().isAfter(java.time.Instant.now())) {
-            throw new com.example.shortener.service.ShortUrlNotFoundException(code);
-        }
         return ResponseEntity.status(HttpStatus.FOUND)
                 .header(HttpHeaders.LOCATION, URI.create(shortUrl.getOriginalUrl()).toASCIIString())
                 .build();

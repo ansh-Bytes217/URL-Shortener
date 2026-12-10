@@ -13,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.net.URI;
 import java.time.Instant;
 import java.util.List;
+import java.util.Locale;
 
 @Service
 public class ShortUrlService {
@@ -56,7 +57,7 @@ public class ShortUrlService {
 
     @Transactional(readOnly = true)
     public ShortUrl findByCode(String code) {
-        return repository.findByCode(code)
+        return repository.findActiveByCode(code, Instant.now())
                 .orElseThrow(() -> new ShortUrlNotFoundException(code));
     }
 
@@ -69,6 +70,9 @@ public class ShortUrlService {
     @Transactional(readOnly = true)
     public boolean isAliasAvailable(String requestedAlias) {
         String alias = normalizeAlias(requestedAlias);
+        if (alias == null) {
+            throw new InvalidUrlException("Alias is required");
+        }
         return !repository.existsByCode(alias);
     }
 
@@ -88,7 +92,7 @@ public class ShortUrlService {
         if (alias == null || alias.isBlank()) {
             return null;
         }
-        String normalized = alias.trim().toLowerCase();
+        String normalized = alias.trim().toLowerCase(Locale.ROOT);
         if (!normalized.matches("[a-z0-9_-]{3,32}")) {
             throw new InvalidUrlException("Custom alias must be 3-32 letters, numbers, hyphens, or underscores");
         }

@@ -1,0 +1,70 @@
+package com.example.shortener.service;
+
+import com.example.shortener.domain.ShortUrl;
+import com.example.shortener.repository.ShortUrlRepository;
+import jakarta.persistence.EntityManager;
+import org.junit.jupiter.api.Test;
+import org.springframework.jdbc.core.JdbcTemplate;
+
+import java.time.Instant;
+import java.util.Locale;
+import java.util.Optional;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+class ShortUrlServiceTest {
+
+    private final ShortUrlRepository repository = mock(ShortUrlRepository.class);
+    private final EntityManager entityManager = mock(EntityManager.class);
+    private final JdbcTemplate jdbcTemplate = mock(JdbcTemplate.class);
+    private final ShortUrlService service = new ShortUrlService(
+            repository, entityManager, jdbcTemplate, new Base62Encoder(), "https://short.example");
+
+    @Test
+    void normalizesAliasesIndependentlyOfDefaultLocale() {
+        Locale originalLocale = Locale.getDefault();
+        try {
+            Locale.setDefault(Locale.forLanguageTag("tr-TR"));
+            when(jdbcTemplate.queryForObject(anyString(), eq(Long.class))).thenReturn(1L);
+
+            ShortUrl created = service.create("https://example.com", "Istanbul", null);
+
+            assertEquals("istanbul", created.getCode());
+        } finally {
+            Locale.setDefault(originalLocale);
+        }
+    }
+
+    @Test
+    void rejectsBlankAliasAvailabilityChecks() {
+        assertThrows(InvalidUrlException.class, () -> service.isAliasAvailable(" "));
+
+        verifyNoInteractions(repository);
+    }
+
+    @Test
+    void findsOnlyLinksActiveAtLookupTime() {
+        ShortUrl expected = new ShortUrl(1L, "abc", "https://example.com", null);
+        when(repository.findActiveByCode(eq("abc"), any(Instant.class))).thenReturn(Optional.of(expected));
+
+        assertSame(expected, service.findByCode("abc"));
+
+        verify(repository).findActiveByCode(eq("abc"), any(Instant.class));
+    }
+
+    @Test
+    void treatsExpiredLinksAsNotFound() {
+        when(repository.findActiveByCode(eq("old"), any(Instant.class))).thenReturn(Optional.empty());
+
+        assertThrows(ShortUrlNotFoundException.class, () -> service.findByCode("old"));
+    }
+}
